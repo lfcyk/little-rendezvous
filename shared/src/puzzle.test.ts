@@ -1,65 +1,142 @@
 /**
- * Exhaustively checks every layout: it must start unsolved, be solvable, and
- * never be solvable by one stranger alone.
+ * Every layout must start unsolved, be solvable by two strangers together,
+ * and be impossible for either of them alone. Then each layout is played
+ * through the real rules, exactly as the server would run it.
  */
 import assert from 'node:assert/strict';
-import { LAYOUTS, traceBeam, createPuzzle, toggleItem, updatePresence, completePuzzle, itemWorld, layoutById, type Layout } from './puzzle.ts';
-import { PLATES, STONES, SPAWNS, type Role } from './world.ts';
+import {
+  LAYOUTS,
+  createPuzzle,
+  interact,
+  updatePresence,
+  completePuzzle,
+  itemWorld,
+  layoutById,
+  pushTarget,
+  traceBeam,
+} from './puzzle.ts';
+import { solve, pushStance } from './solver.ts';
+import { PLATES, STONES, SPAWNS, type Role, type Vec2 } from './world.ts';
 
-function configs(layout: Layout, only?: Role): Record<string, number>[] {
-  const free = layout.items.filter((i) => !only || i.owner === only);
-  const out: Record<string, number>[] = [];
-  for (let mask = 0; mask < 1 << free.length; mask++) {
-    const items: Record<string, number> = {};
-    for (const it of layout.items) items[it.id] = it.initial;
-    free.forEach((it, i) => (items[it.id] = (mask >> i) & 1));
-    out.push(items);
+const far: Vec2 = { x: 40, z: 40 };
+
+for (const layout of LAYOUTS) {
+  const s0 = createPuzzle(layout.id, 0, true);
+  assert.equal(s0.beam.hit, false, `${layout.id} starts solved`);
+  const both = solve(layout.id, ['A', 'B']);
+  assert.ok(both, `${layout.id} is unsolvable`);
+  for (const r of ['A', 'B'] as const) assert.equal(solve(layout.id, [r]), null, `${layout.id} is solvable by ${r} alone`);
+  if (['hearth', 'chime', 'quarry'].includes(layout.id)) {
+    assert.ok(both.actions.some((a) => a.type === 'push'), `${layout.id} should need a rock pushed`);
   }
-  return out;
+  if (layout.id === 'chime') assert.ok(both.actions.some((a) => a.type === 'press'), 'chime needs the buttons');
+  const kinds = [...new Set(layout.items.map((i) => i.kind))].join(', ');
+  console.log(`✓ ${layout.id}: needs both strangers (${both.actions.length} steps; ${kinds})`);
+}
+
+/** Play a layout through `interact`/`updatePresence` using the solver's plan. */
+function playThrough(layoutId: string) {
+  const s = createPuzzle(layoutId, 0, true);
+  const layout = layoutById(layoutId);
+  const plan = solve(layoutId, ['A', 'B'])!;
+  const pos: Record<Role, Vec2> = { A: far, B: { x: -40, z: 40 } };
+  let t = 10_000;
+  for (const a of plan.actions) {
+    if (s.stage !== 'light') break;
+    t += 3000;
+    if (a.type === 'toggle') {
+      const it = layout.items.find((i) => i.id === a.id)!;
+      pos[a.role] = itemWorld(it);
+      assert.ok(interact(s, a.role, a.id, pos, t).ok, `${layoutId}: toggle ${a.id}`);
+    } else if (a.type === 'press') {
+      const buttons = layout.items.filter((i) => i.kind === 'button' && (i.group ?? i.id) === a.group);
+      for (const [k, b] of buttons.entries()) {
+        pos[b.owner!] = itemWorld(b);
+        assert.ok(interact(s, b.owner!, b.id, pos, t + k * 500).ok, `${layoutId}: press ${b.id}`);
+      }
+    } else {
+      const r = s.rocks[a.id]!;
+      pos.A = pushStance(r.gx, r.gz, a.dir);
+      const res = interact(s, 'A', a.id, pos, t);
+      assert.ok(res.ok, `${layoutId}: push ${a.id} ${a.dir} (${!res.ok && res.reason})`);
+    }
+  }
+  // finally, people step onto the floor buttons the plan needs
+  plan.standOn.forEach((id, k) => {
+    const p = layout.items.find((i) => i.id === id)!;
+    pos[k === 0 ? 'A' : 'B'] = itemWorld(p);
+    updatePresence(s, pos);
+  });
+  assert.equal(s.stage, 'awaken', `${layoutId} should wake the crystal`);
+  return s;
 }
 
 for (const layout of LAYOUTS) {
-  const init = Object.fromEntries(layout.items.map((i) => [i.id, i.initial]));
-  assert.equal(traceBeam(layout, init).hit, false, `${layout.id} starts solved`);
-  assert.ok(configs(layout).some((c) => traceBeam(layout, c).hit), `${layout.id} unsolvable`);
-  for (const r of ['A', 'B'] as const) {
-    assert.ok(!configs(layout, r).some((c) => traceBeam(layout, c).hit), `${layout.id} solvable by ${r} alone`);
-  }
-  const owners = new Set(layout.items.map((i) => i.owner));
-  assert.equal(owners.size, 2);
-  console.log(`✓ ${layout.id}: needs both strangers`);
+  playThrough(layout.id);
+  console.log(`✓ ${layout.id}: plays through the real rules`);
 }
 
-// Walk a full round through the state machine.
+// Mechanism details.
+{
+  // buttons pressed too far apart do not latch; together they do
+  const s = createPuzzle('chime', 0, true);
+  const L = layoutById('chime');
+  const b1 = L.items.find((i) => i.id === 'b1')!;
+  const b2 = L.items.find((i) => i.id === 'b2')!;
+  const pos = { A: itemWorld(b1), B: itemWorld(b2) };
+  interact(s, 'A', 'b1', pos, 1000);
+  interact(s, 'B', 'b2', pos, 5000);
+  assert.equal(s.latched.bell, undefined, 'late press must not latch');
+  interact(s, 'A', 'b1', pos, 5800);
+  assert.equal(s.latched.bell, true, 'presses together latch');
+  // pressing someone else's button is refused
+  assert.equal(interact(s, 'B', 'b1', { A: far, B: itemWorld(b1) }, 6000).ok, false);
+
+  // rocks: pushed away from you, never into forbidden cells or onto people
+  const h = createPuzzle('hearth', 0, true);
+  const HL = layoutById('hearth');
+  const r1 = h.rocks.r1!; // (-2, 2)
+  assert.equal(pushTarget(HL, h, 'r1', [0, 1]), null, 'off the island');
+  const stance = pushStance(r1.gx, r1.gz, [0, -1]);
+  const blockedBy = { x: -3.6, z: 1.8 }; // B standing in the target cell
+  assert.equal(interact(h, 'A', 'r1', { A: stance, B: blockedBy }, 1).ok, false, 'cannot push onto a person');
+  assert.ok(interact(h, 'A', 'r1', { A: stance, B: far }, 2).ok);
+  assert.deepEqual(h.rocks.r1, { gx: -2, gz: 1 });
+  assert.equal(interact(h, 'A', 'r1', { A: far, B: far }, 3).ok, false, 'too far to push');
+  // a floor button is held by a person, and released when they leave
+  const p1 = itemWorld(HL.items.find((i) => i.id === 'p1')!);
+  updatePresence(h, { A: p1, B: far });
+  assert.equal(h.floor.p1, true);
+  updatePresence(h, { A: far, B: far });
+  assert.equal(h.floor.p1, false);
+  // a rock in the light's way stops it
+  const blocked = traceBeam(HL, { ...h, items: { ...h.items, m1: 1, l1: 1 } });
+  assert.ok(!blocked.touched.includes('m2'));
+  console.log('✓ buttons, rocks and floor buttons behave');
+}
+
+// A whole round, bridges to celebration.
 {
   const s = createPuzzle('dawn', 0, false);
-  const pos: Record<Role, { x: number; z: number }> = { A: { ...SPAWNS.A }, B: { ...SPAWNS.B } };
+  const pos: Record<Role, Vec2> = { A: { ...SPAWNS.A }, B: { ...SPAWNS.B } };
   pos.A = { x: PLATES.A.x, z: PLATES.A.z };
   updatePresence(s, pos);
   assert.equal(s.bridge, 'reaching');
-  assert.equal(s.stage, 'bridge');
   pos.B = { x: PLATES.B.x, z: PLATES.B.z };
   updatePresence(s, pos);
   assert.equal(s.stage, 'light');
-
-  const layout = layoutById('dawn');
-  const solution = configs(layout).find((c) => traceBeam(layout, c).hit)!;
-  // touching someone else's piece is refused
-  const foreign = layout.items.find((i) => i.owner === 'B')!;
-  assert.equal(toggleItem(s, 'A', foreign.id, itemWorld(foreign)).ok, false);
-  // touching from afar is refused
-  const mine = layout.items.find((i) => i.owner === 'A')!;
-  assert.equal(toggleItem(s, 'A', mine.id, { x: 50, z: 50 }).ok, false);
-  for (const it of layout.items) {
-    if (s.items[it.id] !== solution[it.id]) {
-      const r = toggleItem(s, it.owner, it.id, itemWorld(it));
-      assert.ok(r.ok);
-    }
+  const L = layoutById('dawn');
+  const foreign = L.items.find((i) => i.owner === 'B')!;
+  assert.equal(interact(s, 'A', foreign.id, { A: itemWorld(foreign), B: far }, 0).ok, false, 'not yours');
+  const plan = solve('dawn', ['A', 'B'])!;
+  for (const a of plan.actions) {
+    if (a.type !== 'toggle') continue;
+    pos[a.role] = itemWorld(L.items.find((i) => i.id === a.id)!);
+    assert.ok(interact(s, a.role, a.id, pos, 0).ok);
   }
   assert.equal(s.stage, 'awaken');
   pos.A = STONES.A;
   updatePresence(s, pos);
-  assert.equal(s.holding, false);
   pos.B = STONES.B;
   updatePresence(s, pos);
   assert.equal(s.holding, true);

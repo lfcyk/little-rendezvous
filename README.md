@@ -20,7 +20,7 @@ own anonymous guest identity. For quick local testing you can also give a tab
 its own identity with `?profile=2`.
 
 ```bash
-npm test             # puzzle solvability tests + full two-client server e2e test
+npm test             # solver proofs for every layout + two-client network tests
 npm run typecheck
 npm run build && npm start   # production: one Node process serves the client and /ws
 ```
@@ -34,10 +34,21 @@ npm run build && npm start   # production: one Node process serves the client an
    pressure plate. Stepping on yours makes *both* bridges reach out, but they
    only lock when both plates are pressed at the same time.
 3. **The light.** On the central island, a lantern's beam must reach the
-   sleeping crystal. Mirrors turn and gates sink, but you can only touch the
-   pieces in *your* colour (peach or periwinkle). Every layout needs both
-   players, and the tests check this exhaustively. One piece in each layout is
-   a decoy.
+   sleeping crystal. What stands in the way changes from layout to layout:
+   - **mirrors** you turn and **gates** you sink, but only the ones in *your*
+     colour (peach or periwinkle);
+   - **levers** that stay where you flip them and drive a gold gate somewhere
+     else;
+   - **buttons** far apart that must be pressed *together*, within about a
+     second and a half (a shrinking ring shows the window);
+   - **floor buttons** held down by anyone standing on them, or by a rock;
+   - **rocks** anyone can push one cell, away from where they stand. They block
+     light and weigh down floor buttons.
+
+   Faint golden wires on the ground show which switch drives which gate, and
+   they pulse when touched. There are six layouts (`dawn`, `dusk`, `bloom`,
+   `hearth`, `chime`, `quarry`). A breadth-first solver in `shared/` proves
+   each one is solvable together and impossible for either player alone.
 4. **The awakening.** Two touch-stones rise beside the crystal. Standing on
    them together for a moment wakes it.
 5. **The celebration.** Light pours into the sky. Then *You did it! Not bad for

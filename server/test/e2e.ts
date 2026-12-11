@@ -16,7 +16,7 @@ import {
   STONES,
   itemWorld,
   layoutById,
-  traceBeam,
+  solve,
   type Role,
   type ServerMsg,
   type ClientMsg,
@@ -27,7 +27,8 @@ import {
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const dataFile = join(mkdtempSync(join(tmpdir(), 'lr-')), 'db.json');
 const server = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
-  env: { ...process.env, PORT: String(PORT), DATA_FILE: dataFile, SUPABASE_URL: '' },
+  // the walking script here goes in straight lines, so keep to layouts without rocks
+  env: { ...process.env, PORT: String(PORT), DATA_FILE: dataFile, SUPABASE_URL: '', LR_LAYOUTS: 'dawn,dusk,bloom' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 await new Promise<void>((res) => server.stdout!.on('data', (d) => String(d).includes('server on') && res()));
@@ -143,25 +144,17 @@ const byRole = (r: Role) => (p1.role === r ? p1 : p2);
 
 async function solveLight() {
   const layout = layoutById(byRole('A').session.puzzle.layoutId);
-  // find the solving configuration
-  const n = layout.items.length;
-  const current = { ...byRole('A').session.puzzle.items };
-  let solution: Record<string, number> | null = null;
-  let best = Infinity;
-  for (let mask = 0; mask < 1 << n; mask++) {
-    const items = Object.fromEntries(layout.items.map((it, i) => [it.id, (mask >> i) & 1]));
-    const changes = layout.items.filter((it) => items[it.id] !== current[it.id]).length;
-    if (changes < best && traceBeam(layout, items).hit) [solution, best] = [items, changes];
-  }
-  assert.ok(solution);
+  const plan = solve(layout.id, ['A', 'B'], byRole('A').session.puzzle);
+  assert.ok(plan && plan.actions.every((a) => a.type === 'toggle'));
   // touching your partner's piece is refused by the server
-  const foreignA = layout.items.find((i) => i.owner !== byRole('A').role)!;
+  const foreignA = layout.items.find((i) => i.owner && i.owner !== byRole('A').role)!;
   await byRole('A').walkTo(itemWorld(foreignA));
   byRole('A').send({ t: 'interact', id: foreignA.id, seq: ++byRole('A').seq });
   await byRole('A').wait('fx', (m) => m.kind === 'refused');
-  for (const it of layout.items) {
-    if (current[it.id] === solution[it.id]) continue;
-    const p = byRole(it.owner);
+  for (const a of plan.actions) {
+    if (a.type !== 'toggle') continue;
+    const it = layout.items.find((i) => i.id === a.id)!;
+    const p = byRole(a.role);
     await p.walkTo(itemWorld(it));
     p.send({ t: 'interact', id: it.id, seq: ++p.seq });
     p.send({ t: 'interact', id: it.id, seq: p.seq }); // duplicate is ignored

@@ -20,3 +20,9 @@ export const PAL = {
   celebrateTop: '#c7b2ef',
   celebrateHorizon: '#ffe2b8',
 };
+
+/** Pieces that belong to nobody (rocks, floor buttons, driven gates) are gold. */
+export const NEUTRAL = { color: '#e8c27a', glow: '#ffdf9e', soft: '#f5e8d0' };
+export const colorOf = (owner?: Role) => (owner ? ROLE_COLOR[owner] : NEUTRAL.color);
+export const glowOf = (owner?: Role) => (owner ? ROLE_GLOW[owner] : NEUTRAL.glow);
+export const softOf = (owner?: Role) => (owner ? ROLE_SOFT[owner] : NEUTRAL.soft);

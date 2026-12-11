@@ -12,6 +12,8 @@ export const rt = {
   lastInputAt: 0,
   target: null as Vec2 | null,
   pendingInteract: null as string | null,
+  /** for rocks: where to stand before pushing */
+  pendingStance: null as Vec2 | null,
   keys: new Set<string>(),
   peer: { x: 0, z: 0, ry: 0, tx: 0, tz: 0, try: 0, moving: false, lastMsgAt: 0 },
   seq: 0,
@@ -32,6 +34,7 @@ export function applyMatch(s: SessionView) {
   rt.local = { ...me };
   rt.target = null;
   rt.pendingInteract = null;
+  rt.pendingStance = null;
   rt.peer = { ...rt.peer, x: them.x, z: them.z, ry: them.ry, tx: them.x, tz: them.z, try: them.ry };
   if (!s.resumed) {
     rt.roundStartedAt = performance.now();

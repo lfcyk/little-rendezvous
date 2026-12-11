@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { CRYSTAL, PLATES, STONES, gridToWorld, itemWorld, layoutById, type ItemDef, type Role } from '@lr/shared';
+import { CRYSTAL, PLATES, STONES, gateOpen, gridToWorld, itemWorld, layoutById, type Role } from '@lr/shared';
 import { useStore } from '../state/store.ts';
 import { fxBus } from '../state/bus.ts';
 import { sound } from '../audio/sound.ts';
-import { approachItem, wobbles } from './controls.ts';
+import { wobbles } from './controls.ts';
+import { Button, Conduits, FloorPlate, Lever, OwnerRing, Rock, useTouch, type PieceProps } from './Mechanisms.tsx';
 import { celebration } from './Environment.tsx';
-import { PAL, ROLE_COLOR, ROLE_GLOW, ROLE_SOFT } from './palette.ts';
+import { PAL, ROLE_GLOW, ROLE_SOFT, colorOf, glowOf, softOf } from './palette.ts';
 
 const BEAM_Y = 1.0;
-
-const hoverOn = (e: ThreeEvent<PointerEvent>, ok: boolean) => {
-  e.stopPropagation();
-  document.body.style.cursor = ok ? 'pointer' : 'default';
-};
-const hoverOff = () => (document.body.style.cursor = 'auto');
 
 function useWobble(id: string) {
   return (t: number) => {
@@ -27,23 +22,12 @@ function useWobble(id: string) {
   };
 }
 
-/** A soft ring on the ground showing whose piece this is. */
-function OwnerRing({ role, mine, r = 0.62 }: { role: Role; mine: boolean; r?: number }) {
-  const mat = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame(({ clock }) => {
-    if (mat.current) mat.current.opacity = mine ? 0.55 + Math.sin(clock.elapsedTime * 2.2) * 0.3 : 0.35;
-  });
-  return (
-    <mesh position-y={0.02} rotation-x={-Math.PI / 2}>
-      <ringGeometry args={[r, r + 0.12, 48]} />
-      <meshBasicMaterial ref={mat} color={ROLE_GLOW[role]} transparent toneMapped={false} depthWrite={false} />
-    </mesh>
-  );
-}
-
-function Mirror({ item, state, lit, me, interactive }: { item: ItemDef; state: number; lit: boolean; me: Role; interactive: boolean }) {
+function Mirror(props: PieceProps & { lit: boolean }) {
+  const { item, puzzle, me, interactive, lit } = props;
+  const state = puzzle.items[item.id] ?? 0;
   const w = itemWorld(item);
   const mine = item.owner === me;
+  const touch = useTouch(props);
   const panel = useRef<THREE.Group>(null);
   const face = useRef<THREE.MeshStandardMaterial>(null);
   const wobble = useWobble(item.id);
@@ -60,17 +44,12 @@ function Mirror({ item, state, lit, me, interactive }: { item: ItemDef; state: n
   return (
     <group
       position={[w.x, 0, w.z]}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (!approachItem(item, mine, interactive)) sound.fx({ t: 'fx', kind: 'refused' }, me);
-      }}
-      onPointerOver={(e) => hoverOn(e, mine && interactive)}
-      onPointerOut={hoverOff}
+      {...touch}
     >
-      <OwnerRing role={item.owner} mine={mine && interactive} />
+      <OwnerRing owner={item.owner} active={mine && interactive} />
       <mesh position-y={0.15} castShadow receiveShadow>
         <cylinderGeometry args={[0.42, 0.5, 0.3, 24]} />
-        <meshStandardMaterial color={ROLE_SOFT[item.owner]} roughness={0.7} />
+        <meshStandardMaterial color={softOf(item.owner)} roughness={0.7} />
       </mesh>
       <group ref={panel} position-y={BEAM_Y} rotation-y={state === 0 ? Math.PI / 4 : -Math.PI / 4}>
         <mesh castShadow>
@@ -81,21 +60,23 @@ function Mirror({ item, state, lit, me, interactive }: { item: ItemDef; state: n
         {[-1, 1].map((s) => (
           <mesh key={s} position-x={s * 0.63}>
             <cylinderGeometry args={[0.04, 0.04, 1.36, 8]} />
-            <meshStandardMaterial color={ROLE_COLOR[item.owner]} emissive={ROLE_GLOW[item.owner]} emissiveIntensity={0.9} toneMapped={false} />
+            <meshStandardMaterial color={colorOf(item.owner)} emissive={glowOf(item.owner)} emissiveIntensity={0.9} toneMapped={false} />
           </mesh>
         ))}
         <mesh position-y={0.85}>
           <octahedronGeometry args={[0.13, 0]} />
-          <meshStandardMaterial color={ROLE_COLOR[item.owner]} emissive={ROLE_GLOW[item.owner]} emissiveIntensity={1.2} toneMapped={false} />
+          <meshStandardMaterial color={colorOf(item.owner)} emissive={glowOf(item.owner)} emissiveIntensity={1.2} toneMapped={false} />
         </mesh>
       </group>
     </group>
   );
 }
 
-function Gate({ item, open, me, interactive }: { item: ItemDef; open: boolean; me: Role; interactive: boolean }) {
+function Gate(props: PieceProps & { open: boolean }) {
+  const { item, me, interactive, open } = props;
   const w = itemWorld(item);
-  const mine = item.owner === me;
+  const mine = !!item.owner && item.owner === me;
+  const touch = useTouch(props);
   const block = useRef<THREE.Group>(null);
   const wobble = useWobble(item.id);
   useFrame(({ clock }, dt) => {
@@ -108,24 +89,19 @@ function Gate({ item, open, me, interactive }: { item: ItemDef; open: boolean; m
   return (
     <group
       position={[w.x, 0, w.z]}
-      onClick={(e) => {
-        e.stopPropagation();
-        if (!approachItem(item, mine, interactive)) sound.fx({ t: 'fx', kind: 'refused' }, me);
-      }}
-      onPointerOver={(e) => hoverOn(e, mine && interactive)}
-      onPointerOut={hoverOff}
+      {...touch}
     >
-      <OwnerRing role={item.owner} mine={mine && interactive} r={0.78} />
+      <OwnerRing owner={item.owner} active={mine && interactive} r={0.78} />
       <mesh position-y={0.04} receiveShadow>
         <cylinderGeometry args={[0.75, 0.8, 0.08, 6]} />
-        <meshStandardMaterial color={ROLE_SOFT[item.owner]} />
+        <meshStandardMaterial color={softOf(item.owner)} />
       </mesh>
       <group ref={block}>
         <mesh position-y={0.85} castShadow>
           <cylinderGeometry args={[0.55, 0.62, 1.7, 6]} />
           <meshStandardMaterial
-            color={ROLE_SOFT[item.owner]}
-            emissive={ROLE_GLOW[item.owner]}
+            color={softOf(item.owner)}
+            emissive={glowOf(item.owner)}
             emissiveIntensity={0.35}
             roughness={0.25}
             transparent
@@ -135,7 +111,7 @@ function Gate({ item, open, me, interactive }: { item: ItemDef; open: boolean; m
         </mesh>
         <mesh position-y={1.78}>
           <octahedronGeometry args={[0.2, 0]} />
-          <meshStandardMaterial color={ROLE_COLOR[item.owner]} emissive={ROLE_GLOW[item.owner]} emissiveIntensity={1} toneMapped={false} />
+          <meshStandardMaterial color={colorOf(item.owner)} emissive={glowOf(item.owner)} emissiveIntensity={1} toneMapped={false} />
         </mesh>
       </group>
     </group>
@@ -397,9 +373,13 @@ function Ripples() {
     const layout = layoutId ? layoutById(layoutId) : null;
     return fxBus.on((fx) => {
       let pos: { x: number; z: number } | null = null;
-      if (fx.kind === 'toggle' && layout) {
-        const it = layout.items.find((i) => i.id === fx.id);
-        if (it) pos = itemWorld(it);
+      const it = layout?.items.find((i) => i.id === fx.id);
+      if ((fx.kind === 'toggle' || fx.kind === 'press' || fx.kind === 'push') && it) {
+        pos = itemWorld(it, useStore.getState().puzzle ?? undefined);
+      } else if (fx.kind === 'floor' && fx.on && it) pos = itemWorld(it);
+      else if (fx.kind === 'latch' && layout) {
+        const gate = layout.items.find((i) => i.signal === fx.id);
+        if (gate) pos = itemWorld(gate);
       } else if (fx.kind === 'plate' && fx.on && fx.role) pos = PLATES[fx.role];
       else if (fx.kind === 'stone' && fx.on && fx.role) pos = STONES[fx.role];
       else if (fx.kind === 'awaken' || fx.kind === 'complete') pos = { x: 0, z: 0 };
@@ -449,13 +429,24 @@ export function Puzzle() {
   return (
     <group key={`${puzzle.layoutId}-${puzzle.round}`}>
       <Lantern gx={layout.source.gx} gz={layout.source.gz} />
-      {layout.items.map((it) =>
-        it.kind === 'mirror' ? (
-          <Mirror key={it.id} item={it} state={puzzle.items[it.id] ?? it.initial} lit={touched.has(it.id)} me={me} interactive={interactive} />
-        ) : (
-          <Gate key={it.id} item={it} open={puzzle.items[it.id] === 1} me={me} interactive={interactive} />
-        ),
-      )}
+      <Conduits layout={layout} puzzle={puzzle} />
+      {layout.items.map((it) => {
+        const p = { item: it, puzzle, me, interactive };
+        switch (it.kind) {
+          case 'mirror':
+            return <Mirror key={it.id} {...p} lit={touched.has(it.id)} />;
+          case 'gate':
+            return <Gate key={it.id} {...p} open={gateOpen(layout, puzzle, it)} />;
+          case 'lever':
+            return <Lever key={it.id} {...p} />;
+          case 'button':
+            return <Button key={it.id} {...p} latched={!!puzzle.latched[it.group ?? it.id]} />;
+          case 'plate':
+            return <FloorPlate key={it.id} {...p} />;
+          case 'rock':
+            return <Rock key={it.id} {...p} />;
+        }
+      })}
       <Beam points={puzzle.beam.points} hit={puzzle.beam.hit} />
       <Crystal />
       <Stone role="A" />
@@ -464,5 +455,3 @@ export function Puzzle() {
     </group>
   );
 }
-
-

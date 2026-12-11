@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { INTERACT_RANGE, WALK_SPEED, bridgesOpen, itemWorld, layoutById, other, stepToward, type Role } from '@lr/shared';
+import { INTERACT_RANGE, WALK_SPEED, bridgesOpen, itemWorld, layoutById, other, rockPositions, stepToward, type Role } from '@lr/shared';
 import { useStore, sendMsg } from '../state/store.ts';
 import { rt } from './runtime.ts';
 import { celebration } from './Environment.tsx';
@@ -206,7 +206,7 @@ function LocalPlayer() {
     const len = Math.hypot(ix, iz);
     if (len > 0) {
       const step = Math.min(WALK_SPEED * dt, rt.target ? Math.hypot(rt.target.x - L.x, rt.target.z - L.z) : Infinity);
-      const next = stepToward(L, { x: L.x + (ix / len) * step, z: L.z + (iz / len) * step }, role, open);
+      const next = stepToward(L, { x: L.x + (ix / len) * step, z: L.z + (iz / len) * step }, role, open, rockPositions(puzzle));
       moving = Math.hypot(next.x - L.x, next.z - L.z) > 1e-4;
       if (!moving && rt.target) rt.target = null; // walked into the edge of the world
       L.x = next.x;
@@ -220,15 +220,22 @@ function LocalPlayer() {
       const it = layoutById(puzzle.layoutId).items.find((i) => i.id === rt.pendingInteract);
       if (!it) rt.pendingInteract = null;
       else {
-        const w = itemWorld(it);
+        const w = itemWorld(it, puzzle);
         const d = Math.hypot(w.x - L.x, w.z - L.z);
-        if (d <= INTERACT_RANGE - 0.25) {
+        const st = rt.pendingStance;
+        // rocks: push once standing on the near side; everything else: once in reach
+        const ready = st ? Math.hypot(st.x - L.x, st.z - L.z) < 0.35 : d <= INTERACT_RANGE - 0.25;
+        if (ready) {
           rt.pendingInteract = null;
+          rt.pendingStance = null;
           rt.target = null;
           L.ry = Math.atan2(w.x - L.x, w.z - L.z);
           sendMsg({ t: 'move', x: L.x, z: L.z, ry: L.ry });
           sendMsg({ t: 'interact', id: it.id, seq: ++rt.seq });
-        } else if (!rt.target) rt.pendingInteract = null;
+        } else if (!rt.target) {
+          rt.pendingInteract = null;
+          rt.pendingStance = null;
+        }
       }
     }
 

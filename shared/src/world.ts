@@ -79,16 +79,31 @@ export function isWalkable(p: Vec2, role: Role, bridgesOpen: boolean): boolean {
   );
 }
 
+export const ROCK_RADIUS = 0.78;
+
 /**
- * Move from `from` toward `to`, sliding along walls if the direct step is
- * blocked. Used for client prediction; the server only validates.
+ * Can a player step from `from` to `to`? Rocks are solid, but a player who
+ * somehow ends up inside one (after lag) may always walk out of it.
  */
-export function stepToward(from: Vec2, to: Vec2, role: Role, bridgesOpen: boolean): Vec2 {
-  if (isWalkable(to, role, bridgesOpen)) return to;
+export function canStep(from: Vec2, to: Vec2, role: Role, bridgesOpen: boolean, rocks: readonly Vec2[] = []): boolean {
+  if (!isWalkable(to, role, bridgesOpen)) return false;
+  for (const r of rocks) {
+    const d = Math.hypot(to.x - r.x, to.z - r.z);
+    if (d < ROCK_RADIUS && d < Math.hypot(from.x - r.x, from.z - r.z) - 1e-4) return false;
+  }
+  return true;
+}
+
+/**
+ * Move from `from` toward `to`, sliding along walls and rocks if the direct
+ * step is blocked. Used for client prediction; the server only validates.
+ */
+export function stepToward(from: Vec2, to: Vec2, role: Role, bridgesOpen: boolean, rocks: readonly Vec2[] = []): Vec2 {
+  if (canStep(from, to, role, bridgesOpen, rocks)) return to;
   const xOnly = { x: to.x, z: from.z };
-  if (isWalkable(xOnly, role, bridgesOpen)) return xOnly;
+  if (canStep(from, xOnly, role, bridgesOpen, rocks)) return xOnly;
   const zOnly = { x: from.x, z: to.z };
-  if (isWalkable(zOnly, role, bridgesOpen)) return zOnly;
+  if (canStep(from, zOnly, role, bridgesOpen, rocks)) return zOnly;
   return from;
 }
 

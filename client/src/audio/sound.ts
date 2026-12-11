@@ -156,6 +156,28 @@ class Sound {
     o.stop(t + 0.3);
   }
 
+  /** a soft stony scrape for rocks sliding */
+  private rumble() {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const buf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 380;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.18, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    src.connect(lp).connect(g).connect(this.master);
+    src.start(t);
+    this.chime(110, 0.04, 0.02, 0.5, 'sine');
+  }
+
   private swell(from: number, to: number, dur: number, vol = 0.05) {
     const ctx = this.ctx;
     if (!ctx) return;
@@ -197,6 +219,18 @@ class Sound {
         return;
       case 'toggle':
         this.chime(mine ? note(8) : note(6), 0.07, 0, 1.4, mine ? 'sine' : 'triangle');
+        return;
+      case 'press':
+        this.chime(note(mine ? 9 : 7), 0.07, 0, 0.9, 'triangle');
+        return;
+      case 'latch':
+        [0, 4, 7, 9].forEach((n) => this.chime(note(n + 5), 0.06, 0, 2.6));
+        return;
+      case 'push':
+        this.rumble();
+        return;
+      case 'floor':
+        if (msg.on) this.chime(note(3), 0.06, 0, 1.6, 'triangle');
         return;
       case 'beam-grow':
         return; // the beam component plays a rising note per segment

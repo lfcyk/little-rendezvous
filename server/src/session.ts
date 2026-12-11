@@ -9,9 +9,10 @@ import {
   completePuzzle,
   createPuzzle,
   dist,
-  isWalkable,
+  canStep,
+  rockPositions,
   other,
-  toggleItem,
+  interact,
   updatePresence,
   type ChoiceKind,
   type ChoiceView,
@@ -27,6 +28,10 @@ import {
 export const RECONNECT_GRACE_MS = 30_000;
 export const IDLE_EXPIRE_MS = 15 * 60_000;
 const ITEM_COOLDOWN_MS = 300;
+
+/** Optionally restrict the layouts in play, e.g. LR_LAYOUTS=hearth,chime */
+const ALLOWED = (process.env.LR_LAYOUTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const PLAYABLE = ALLOWED.length ? LAYOUTS.filter((l) => ALLOWED.includes(l.id)) : LAYOUTS;
 
 export interface Seat {
   userId: string;
@@ -83,8 +88,8 @@ export class Session {
     });
     this.seats = { A: seat(a, 'A'), B: seat(b, 'B') };
     this.friends = alreadyFriends;
-    this.layoutOffset = Math.floor(Math.random() * LAYOUTS.length);
-    this.puzzle = createPuzzle(LAYOUTS[this.layoutOffset]!.id, 0, false);
+    this.layoutOffset = Math.floor(Math.random() * PLAYABLE.length);
+    this.puzzle = createPuzzle(PLAYABLE[this.layoutOffset]!.id, 0, false);
   }
 
   roleOf(userId: string): Role | null {
@@ -160,7 +165,15 @@ export class Session {
           this.broadcast({ t: 'fx', kind: e.kind, role: e.role, on: e.on });
           break;
         case 'toggle':
-          this.broadcast({ t: 'fx', kind: 'toggle', role: e.role, id: e.id });
+        case 'press':
+        case 'push':
+          this.broadcast({ t: 'fx', kind: e.kind, role: e.role, id: e.id });
+          break;
+        case 'latch':
+          this.broadcast({ t: 'fx', kind: 'latch', id: e.id });
+          break;
+        case 'floor':
+          this.broadcast({ t: 'fx', kind: 'floor', id: e.id, on: e.on });
           break;
         case 'hold':
           this.holdSince = e.on ? Date.now() : null;
@@ -180,7 +193,7 @@ export class Session {
     const dt = Math.min(Math.max(now - seat.lastMoveAt, 40), 1000) / 1000;
     const allowed = WALK_SPEED * dt * 1.6 + 0.6;
     const target = { x, z };
-    if (dist(seat.pose, target) > allowed || !isWalkable(target, role, bridgesOpen(this.puzzle))) {
+    if (dist(seat.pose, target) > allowed || !canStep(seat.pose, target, role, bridgesOpen(this.puzzle), rockPositions(this.puzzle))) {
       this.sendTo(role, { t: 'correct', x: seat.pose.x, z: seat.pose.z });
       return;
     }
@@ -197,7 +210,7 @@ export class Session {
     seat.lastSeq = seq;
     const now = Date.now();
     if ((this.cooldowns.get(id) ?? 0) > now) return;
-    const result = toggleItem(this.puzzle, role, id, seat.pose);
+    const result = interact(this.puzzle, role, id, { A: this.seats.A.pose, B: this.seats.B.pose }, now);
     if (!result.ok) {
       this.sendTo(role, { t: 'fx', kind: 'refused', id, role });
       return;
@@ -227,7 +240,7 @@ export class Session {
 
   private nextRound() {
     const round = this.puzzle.round + 1;
-    const layout = LAYOUTS[(this.layoutOffset + round) % LAYOUTS.length]!;
+    const layout = PLAYABLE[(this.layoutOffset + round) % PLAYABLE.length]!;
     this.puzzle = createPuzzle(layout.id, round, true);
     this.holdSince = null;
     this.cooldowns.clear();
