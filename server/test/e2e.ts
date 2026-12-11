@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import {
-  BRIDGES,
+  DOORWAYS,
   LAYOUTS,
   PLATES,
   STONES,
@@ -90,7 +90,7 @@ class Player {
     const points: Vec2[] = [];
     const side = this.role === 'A' ? -1 : 1;
     const onSide = (p: Vec2) => Math.abs(p.x) > 7;
-    if (onSide(this.pos) && !onSide(target)) points.push({ x: BRIDGES[this.role].x0 + (side < 0 ? 0.6 : 3.9), z: 0 }, { x: side * 6, z: 0 });
+    if (onSide(this.pos) && !onSide(target)) points.push({ x: (side < 0 ? DOORWAYS.A.x0 + 0.6 : DOORWAYS.B.x1 - 0.6), z: 0 }, { x: side * 6, z: 0 });
     points.push(target);
     // insert detours wherever a leg would pass through the crystal
     const route: Vec2[] = [];

@@ -2,7 +2,11 @@
  * The geometry of the little world, shared by the client (for rendering and
  * local movement prediction) and the server (for validating movement).
  *
- * Coordinates are on the XZ plane; the island tops sit at y = 0.
+ * Coordinates are on the XZ plane; the sand sits at y = 0.
+ *
+ * Each stranger arrives in their own wide valley of dunes, west (A) and east
+ * (B). Between them stands an old walled courtyard with a doorway on each
+ * side. Its doors only open when both strangers stand on their plates.
  */
 
 export type Role = 'A' | 'B';
@@ -16,23 +20,26 @@ export interface Vec2 {
 
 export const CELL = 1.8;
 
+/** The courtyard inside the ruin; its wall stands just outside this circle. */
 export const CENTER = { x: 0, z: 0, r: 7.2 };
+export const WALL = { inner: 7.4, outer: 8.6, height: 3.4 };
 
-export const ISLANDS: Record<Role, { x: number; z: number; r: number }> = {
-  A: { x: -15, z: 0, r: 4.4 },
-  B: { x: 15, z: 0, r: 4.4 },
+/** The walkable sand on each side: wide valleys ringed by tall dunes. */
+export const VALLEYS: Record<Role, { x: number; z: number; r: number }> = {
+  A: { x: -21, z: 0, r: 9 },
+  B: { x: 21, z: 0, r: 9 },
 };
 
-/** Bridges join each side island to the central island along z = 0. */
-export const BRIDGES: Record<Role, { x0: number; x1: number; halfWidth: number }> = {
-  A: { x0: -11.2, x1: -6.6, halfWidth: 0.95 },
-  B: { x0: 6.6, x1: 11.2, halfWidth: 0.95 },
+/** Paths from each valley, through a stone gate, into the courtyard (along z = 0). */
+export const DOORWAYS: Record<Role, { x0: number; x1: number; halfWidth: number; door: number }> = {
+  A: { x0: -12.4, x1: -6.6, halfWidth: 1.0, door: -12.0 },
+  B: { x0: 6.6, x1: 12.4, halfWidth: 1.0, door: 12.0 },
 };
 
-/** Pressure plates, one on each side island. */
+/** Pressure plates, one in each valley, just in front of its doorway. */
 export const PLATES: Record<Role, Vec2 & { r: number }> = {
-  A: { x: -15.6, z: -1.9, r: 1.05 },
-  B: { x: 15.6, z: -1.9, r: 1.05 },
+  A: { x: -14.6, z: -2.8, r: 1.05 },
+  B: { x: 14.6, z: -2.8, r: 1.05 },
 };
 
 /** Touch-stones that rise beside the crystal once the light reaches it. */
@@ -42,11 +49,11 @@ export const STONES: Record<Role, Vec2 & { r: number }> = {
 };
 
 export const SPAWNS: Record<Role, Vec2> = {
-  A: { x: -13.6, z: 1.4 },
-  B: { x: 13.6, z: 1.4 },
+  A: { x: -23.5, z: 2.5 },
+  B: { x: 23.5, z: 2.5 },
 };
 
-/** Where players stand at the start of a later round (bridges already open). */
+/** Where players stand at the start of a later round (doors already open). */
 export const ROUND_SPAWNS: Record<Role, Vec2> = {
   A: { x: -5.6, z: 1.2 },
   B: { x: 5.6, z: 1.2 },
@@ -60,22 +67,22 @@ export const INTERACT_RANGE = 2.5;
 const inDisc = (p: Vec2, c: { x: number; z: number; r: number }, margin = 0.35) =>
   Math.hypot(p.x - c.x, p.z - c.z) <= c.r - margin;
 
-const onBridge = (p: Vec2, b: { x0: number; x1: number; halfWidth: number }) =>
+const inDoorway = (p: Vec2, b: { x0: number; x1: number; halfWidth: number }) =>
   p.x >= b.x0 && p.x <= b.x1 && Math.abs(p.z) <= b.halfWidth - 0.2;
 
 /**
- * Can a player of `role` stand at `p`?  Before the bridges lock, each player
- * is confined to their own island. Afterwards the whole little world is open.
+ * Can a player of `role` stand at `p`?  Before the doors open, each player
+ * is confined to their own valley. Afterwards the courtyard joins them.
  */
 export function isWalkable(p: Vec2, role: Role, bridgesOpen: boolean): boolean {
   if (Math.hypot(p.x - CRYSTAL.x, p.z - CRYSTAL.z) < CRYSTAL.r) return false;
-  if (!bridgesOpen) return inDisc(p, ISLANDS[role]);
+  if (!bridgesOpen) return inDisc(p, VALLEYS[role]);
   return (
-    inDisc(p, ISLANDS.A) ||
-    inDisc(p, ISLANDS.B) ||
+    inDisc(p, VALLEYS.A) ||
+    inDisc(p, VALLEYS.B) ||
     inDisc(p, CENTER) ||
-    onBridge(p, BRIDGES.A) ||
-    onBridge(p, BRIDGES.B)
+    inDoorway(p, DOORWAYS.A) ||
+    inDoorway(p, DOORWAYS.B)
   );
 }
 

@@ -188,6 +188,10 @@ function LocalPlayer() {
     if (k.has('KeyA') || k.has('ArrowLeft')) ix -= 1;
     if (k.has('KeyD') || k.has('ArrowRight')) ix += 1;
     if (ix || iz) {
+      // rotate screen directions into the world by the camera's yaw
+      const c = Math.cos(rt.camYaw);
+      const sn = Math.sin(rt.camYaw);
+      [ix, iz] = [ix * c + iz * sn, -ix * sn + iz * c];
       rt.target = null;
       rt.pendingInteract = null;
       rt.lastInputAt = performance.now();

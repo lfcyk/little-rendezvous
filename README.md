@@ -30,10 +30,12 @@ npm run build && npm start   # production: one Node process serves the client an
 1. **Find someone.** You join a real-time queue. The server pairs the
    longest-waiting strangers and avoids re-pairing people who just met while
    anyone else is waiting.
-2. **The bridges.** Each stranger starts on their own little island with a
-   pressure plate. Stepping on yours makes *both* bridges reach out, but they
-   only lock when both plates are pressed at the same time.
-3. **The light.** On the central island, a lantern's beam must reach the
+2. **The gates.** Each stranger arrives in their own wide valley of dunes,
+   in front of a stone gate and a pressure plate. Stepping on yours makes
+   *both* gates tremble, but they only sink into the sand when both plates are
+   pressed at the same time.
+3. **The light.** In the ruined courtyard between the valleys, a lantern's
+   beam must reach the
    sleeping crystal. What stands in the way changes from layout to layout:
    - **mirrors** you turn and **gates** you sink, but only the ones in *your*
      colour (peach or periwinkle);

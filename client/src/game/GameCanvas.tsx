@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { EffectComposer, Bloom, Vignette } from '@react-three/postprocessing';
-import { Sky, Sea, Clouds, Debris, Motes } from './Environment.tsx';
-import { Islands } from './Islands.tsx';
+import { SUN, Sky, Motes } from './Environment.tsx';
+import { Desert } from './Desert.tsx';
 import { Puzzle } from './Puzzle.tsx';
 import { Characters } from './Characters.tsx';
 import { CameraRig } from './CameraRig.tsx';
@@ -16,37 +16,34 @@ export default function GameCanvas() {
     <Canvas
       shadows
       dpr={[1, lowPower ? 1.5 : 2]}
-      camera={{ fov: 40, near: 0.1, far: 800, position: [0, 60, 60] }}
+      camera={{ fov: 40, near: 0.1, far: 1200, position: [0, 60, 60] }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
       style={{ position: 'absolute', inset: 0, touchAction: 'none' }}
     >
       <color attach="background" args={[PAL.fog]} />
-      <fog attach="fog" args={[PAL.fog, 75, 200]} />
-      <hemisphereLight args={['#efe8ff', '#f7d8c8', 1.25]} />
+      <fog attach="fog" args={[PAL.fog, 45, 330]} />
+      <hemisphereLight args={['#d6dcff', '#f0c3ad', 1.0]} />
       <directionalLight
-        position={[14, 26, 12]}
-        intensity={1.9}
-        color="#fff0e0"
+        position={SUN.clone().multiplyScalar(70).toArray()}
+        intensity={2.7}
+        color="#ffe2bd"
         castShadow
-        shadow-mapSize={[lowPower ? 1024 : 2048, lowPower ? 1024 : 2048]}
-        shadow-camera-left={-24}
-        shadow-camera-right={24}
-        shadow-camera-top={16}
-        shadow-camera-bottom={-16}
+        shadow-mapSize={[lowPower ? 2048 : 4096, lowPower ? 2048 : 4096]}
+        shadow-camera-left={-38}
+        shadow-camera-right={38}
+        shadow-camera-top={26}
+        shadow-camera-bottom={-26}
         shadow-camera-near={1}
-        shadow-camera-far={80}
+        shadow-camera-far={160}
         shadow-bias={-0.0004}
-        shadow-normalBias={0.03}
+        shadow-normalBias={0.04}
       />
       <ambientLight intensity={0.25} color="#ffe9f0" />
 
       <Suspense fallback={null}>
         <Sky />
-        <Sea />
-        <Clouds />
-        <Debris />
         <Motes />
-        <Islands />
+        <Desert />
         <Puzzle />
         <Characters />
         <Input />

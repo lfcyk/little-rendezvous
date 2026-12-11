@@ -15,6 +15,8 @@ export const rt = {
   /** for rocks: where to stand before pushing */
   pendingStance: null as Vec2 | null,
   keys: new Set<string>(),
+  /** the camera's yaw, so the keys walk the way the screen faces */
+  camYaw: 0,
   peer: { x: 0, z: 0, ry: 0, tx: 0, tz: 0, try: 0, moving: false, lastMsgAt: 0 },
   seq: 0,
   /** performance.now() when the current round started / the celebration began */

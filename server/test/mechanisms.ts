@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import {
-  BRIDGES,
+  DOORWAYS,
   PLATES,
   STONES,
   gridToWorld,
@@ -97,7 +97,7 @@ class Player {
     const legs: Vec2[] = [];
     const side = this.role === 'A' ? -1 : 1;
     if (Math.abs(this.pos.x) > 7.2 && Math.abs(target.x) <= 7.2) {
-      legs.push({ x: (this.role === 'A' ? BRIDGES.A.x0 : BRIDGES.B.x1) - side * 0.6, z: 0 }, { x: side * 6.2, z: 0 });
+      legs.push({ x: (this.role === 'A' ? DOORWAYS.A.x0 : DOORWAYS.B.x1) - side * 0.6, z: 0 }, { x: side * 6.2, z: 0 });
     }
     let cur = this.pos;
     for (const p of [...legs, target]) {

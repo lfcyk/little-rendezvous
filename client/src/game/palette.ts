@@ -6,7 +6,7 @@ export const ROLE_SOFT: Record<Role, string> = { A: '#fbd3c1', B: '#cfd5fb' };
 
 export const PAL = {
   top: '#f4ebdf',
-  topCenter: '#f7efe6',
+  topCenter: '#fbeadb',
   rim: '#e7d6c8',
   rock: '#b9a2d4',
   rockDark: '#9a82bd',
@@ -14,9 +14,9 @@ export const PAL = {
   gold: '#f7d28a',
   light: '#fff3d6',
   sea: '#f2d3d8',
-  fog: '#e9d6ea',
-  skyTop: '#a9bdf0',
-  skyHorizon: '#f9d9cf',
+  fog: '#f5d8c6',
+  skyTop: '#9fb4ea',
+  skyHorizon: '#fbd9c2',
   celebrateTop: '#c7b2ef',
   celebrateHorizon: '#ffe2b8',
 };

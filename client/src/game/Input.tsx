@@ -53,7 +53,7 @@ export function Input() {
           walkTo({ x: e.point.x, z: e.point.z });
         }}
       >
-        <planeGeometry args={[80, 50]} />
+        <planeGeometry args={[110, 70]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
       <mesh ref={marker} rotation-x={-Math.PI / 2} visible={false}>
