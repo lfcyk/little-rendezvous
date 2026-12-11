@@ -1,0 +1,95 @@
+/**
+ * The geometry of the little world, shared by the client (for rendering and
+ * local movement prediction) and the server (for validating movement).
+ *
+ * Coordinates are on the XZ plane; the island tops sit at y = 0.
+ */
+
+export type Role = 'A' | 'B';
+export const ROLES: readonly Role[] = ['A', 'B'];
+export const other = (r: Role): Role => (r === 'A' ? 'B' : 'A');
+
+export interface Vec2 {
+  x: number;
+  z: number;
+}
+
+export const CELL = 1.8;
+
+export const CENTER = { x: 0, z: 0, r: 7.2 };
+
+export const ISLANDS: Record<Role, { x: number; z: number; r: number }> = {
+  A: { x: -15, z: 0, r: 4.4 },
+  B: { x: 15, z: 0, r: 4.4 },
+};
+
+/** Bridges join each side island to the central island along z = 0. */
+export const BRIDGES: Record<Role, { x0: number; x1: number; halfWidth: number }> = {
+  A: { x0: -11.2, x1: -6.6, halfWidth: 0.95 },
+  B: { x0: 6.6, x1: 11.2, halfWidth: 0.95 },
+};
+
+/** Pressure plates, one on each side island. */
+export const PLATES: Record<Role, Vec2 & { r: number }> = {
+  A: { x: -15.6, z: -1.9, r: 1.05 },
+  B: { x: 15.6, z: -1.9, r: 1.05 },
+};
+
+/** Touch-stones that rise beside the crystal once the light reaches it. */
+export const STONES: Record<Role, Vec2 & { r: number }> = {
+  A: { x: -2.1, z: 0.25, r: 0.95 },
+  B: { x: 2.1, z: 0.25, r: 0.95 },
+};
+
+export const SPAWNS: Record<Role, Vec2> = {
+  A: { x: -13.6, z: 1.4 },
+  B: { x: 13.6, z: 1.4 },
+};
+
+/** Where players stand at the start of a later round (bridges already open). */
+export const ROUND_SPAWNS: Record<Role, Vec2> = {
+  A: { x: -5.6, z: 1.2 },
+  B: { x: 5.6, z: 1.2 },
+};
+
+export const CRYSTAL = { x: 0, z: 0, r: 1.05 };
+
+export const WALK_SPEED = 4.2; // units per second
+export const INTERACT_RANGE = 2.5;
+
+const inDisc = (p: Vec2, c: { x: number; z: number; r: number }, margin = 0.35) =>
+  Math.hypot(p.x - c.x, p.z - c.z) <= c.r - margin;
+
+const onBridge = (p: Vec2, b: { x0: number; x1: number; halfWidth: number }) =>
+  p.x >= b.x0 && p.x <= b.x1 && Math.abs(p.z) <= b.halfWidth - 0.2;
+
+/**
+ * Can a player of `role` stand at `p`?  Before the bridges lock, each player
+ * is confined to their own island. Afterwards the whole little world is open.
+ */
+export function isWalkable(p: Vec2, role: Role, bridgesOpen: boolean): boolean {
+  if (Math.hypot(p.x - CRYSTAL.x, p.z - CRYSTAL.z) < CRYSTAL.r) return false;
+  if (!bridgesOpen) return inDisc(p, ISLANDS[role]);
+  return (
+    inDisc(p, ISLANDS.A) ||
+    inDisc(p, ISLANDS.B) ||
+    inDisc(p, CENTER) ||
+    onBridge(p, BRIDGES.A) ||
+    onBridge(p, BRIDGES.B)
+  );
+}
+
+/**
+ * Move from `from` toward `to`, sliding along walls if the direct step is
+ * blocked. Used for client prediction; the server only validates.
+ */
+export function stepToward(from: Vec2, to: Vec2, role: Role, bridgesOpen: boolean): Vec2 {
+  if (isWalkable(to, role, bridgesOpen)) return to;
+  const xOnly = { x: to.x, z: from.z };
+  if (isWalkable(xOnly, role, bridgesOpen)) return xOnly;
+  const zOnly = { x: from.x, z: to.z };
+  if (isWalkable(zOnly, role, bridgesOpen)) return zOnly;
+  return from;
+}
+
+export const dist = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
