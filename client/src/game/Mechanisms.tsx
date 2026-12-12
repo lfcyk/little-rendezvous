@@ -164,7 +164,7 @@ export function Shard(props: PieceProps & { lit: boolean }) {
     const t = clock.elapsedTime;
     if (gem.current) {
       gem.current.rotation.y += dt * (awake ? 0.9 : 0.12);
-      gem.current.position.y = 1.0 + (awake ? Math.sin(t * 1.6 + w.x) * 0.07 : 0);
+      gem.current.position.y = 1.1 + (awake ? Math.sin(t * 1.6 + w.x) * 0.07 : 0);
       gem.current.position.x = wobbleAt(item.id, performance.now());
     }
     if (mat.current) {
@@ -179,8 +179,8 @@ export function Shard(props: PieceProps & { lit: boolean }) {
         <cylinderGeometry args={[0.3, 0.44, 0.6, 6]} />
         <meshStandardMaterial color={NEUTRAL.soft} roughness={0.8} flatShading />
       </mesh>
-      <mesh ref={gem} position-y={1.0} castShadow>
-        <octahedronGeometry args={[0.32, 0]} />
+      <mesh ref={gem} position-y={1.1} castShadow>
+        <octahedronGeometry args={[0.4, 0]} />
         <meshStandardMaterial
           ref={mat}
           color={NEUTRAL.color}

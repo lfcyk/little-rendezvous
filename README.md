@@ -45,11 +45,17 @@ npm run build && npm start   # production: one Node process serves the client an
      second and a half (a shrinking ring shows the window);
    - **floor buttons** held down by anyone standing on them, or by a rock;
    - **rocks** anyone can push one cell, away from where they stand. They block
-     light and weigh down floor buttons.
+     light and weigh down floor buttons;
+   - **shards**, little crystals that wake when the light ends on them and
+     then stay awake, holding open the gate they are wired to. Often the light
+     has to take a detour to a shard before it can find its way home.
 
    Faint golden wires on the ground show which switch drives which gate, and
-   they pulse when touched. There are six layouts (`dawn`, `dusk`, `bloom`,
-   `hearth`, `chime`, `quarry`). A breadth-first solver in `shared/` proves
+   they pulse when touched. There are twelve layouts in three difficulties:
+   gentle (`dawn`, `dusk`, `bloom`, `ember`), a little tricky (`hearth`,
+   `chime`, `drift`, `lattice`, `glimmer`) and hard (`quarry`, `tide`,
+   `lumen`). A pair's first round is gentle, the next tricky, then hard, and no
+   layout repeats until they have played them all. A breadth-first solver in `shared/` proves
    each one is solvable together and impossible for either player alone.
 4. **The awakening.** Two touch-stones rise beside the crystal. Standing on
    them together for a moment wakes it.
