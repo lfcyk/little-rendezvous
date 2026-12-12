@@ -12,6 +12,7 @@ import {
   completePuzzle,
   itemWorld,
   layoutById,
+  pickLayout,
   pushTarget,
   traceBeam,
 } from './puzzle.ts';
@@ -26,10 +27,21 @@ for (const layout of LAYOUTS) {
   const both = solve(layout.id, ['A', 'B']);
   assert.ok(both, `${layout.id} is unsolvable`);
   for (const r of ['A', 'B'] as const) assert.equal(solve(layout.id, [r]), null, `${layout.id} is solvable by ${r} alone`);
-  if (['hearth', 'chime', 'quarry'].includes(layout.id)) {
+  if (['hearth', 'chime', 'quarry', 'drift', 'tide'].includes(layout.id)) {
     assert.ok(both.actions.some((a) => a.type === 'push'), `${layout.id} should need a rock pushed`);
   }
-  if (layout.id === 'chime') assert.ok(both.actions.some((a) => a.type === 'press'), 'chime needs the buttons');
+  if (['chime', 'tide'].includes(layout.id)) assert.ok(both.actions.some((a) => a.type === 'press'), `${layout.id} needs the buttons`);
+  if (layout.items.some((i) => i.kind === 'shard')) {
+    const shards = layout.items.filter((i) => i.kind === 'shard').map((i) => i.id);
+    // every shard has to be woken on the way: the light can't reach the crystal without it
+    for (const id of shards) {
+      const blind = { ...layout, id: `${layout.id}-blind`, items: layout.items.map((i) => (i.signal === id ? { ...i, signal: 'never' } : i)) };
+      LAYOUTS.push(blind);
+      assert.equal(solve(blind.id, ['A', 'B']), null, `${layout.id} can be solved without waking ${id}`);
+      LAYOUTS.pop();
+    }
+  }
+  if (layout.id === 'lumen') assert.ok(both.actions.some((a) => a.type === 'hold'), 'lumen needs someone on a floor button to wake the shard');
   const kinds = [...new Set(layout.items.map((i) => i.kind))].join(', ');
   console.log(`✓ ${layout.id}: needs both strangers (${both.actions.length} steps; ${kinds})`);
 }
@@ -54,6 +66,15 @@ function playThrough(layoutId: string) {
         pos[b.owner!] = itemWorld(b);
         assert.ok(interact(s, b.owner!, b.id, pos, t + k * 500).ok, `${layoutId}: press ${b.id}`);
       }
+    } else if (a.type === 'hold') {
+      // step onto the floor buttons until the shard wakes, then step off again
+      a.plates.forEach((id, k) => (pos[k === 0 ? 'A' : 'B'] = itemWorld(layout.items.find((i) => i.id === id)!)));
+      const latched = Object.keys(s.latched).length;
+      updatePresence(s, pos);
+      assert.ok(Object.keys(s.latched).length > latched, `${layoutId}: holding ${a.plates} wakes a shard`);
+      pos.A = far;
+      pos.B = { x: -40, z: 40 };
+      updatePresence(s, pos);
     } else {
       const r = s.rocks[a.id]!;
       pos.A = pushStance(r.gx, r.gz, a.dir);
@@ -115,6 +136,31 @@ for (const layout of LAYOUTS) {
   console.log('✓ buttons, rocks and floor buttons behave');
 }
 
+// Shards wake when the light ends on them, and stay awake.
+{
+  const L = layoutById('glimmer');
+  const s = createPuzzle('glimmer', 0, true);
+  const shard = L.items.find((i) => i.kind === 'shard')!;
+  const gate = L.items.find((i) => i.signal === shard.id)!;
+  assert.equal(s.latched[shard.id], undefined, 'the shard starts asleep');
+  assert.equal(interact(s, 'A', shard.id, { A: itemWorld(shard), B: far }, 0).ok, false, 'shards cannot be touched');
+  const plan = solve('glimmer', ['A', 'B'])!;
+  let woke = -1;
+  plan.actions.forEach((a, k) => {
+    if (a.type !== 'toggle') return;
+    const it = L.items.find((i) => i.id === a.id)!;
+    const res = interact(s, a.role, a.id, { A: a.role === 'A' ? itemWorld(it) : far, B: a.role === 'B' ? itemWorld(it) : far }, k * 1000);
+    assert.ok(res.ok);
+    if (res.events.some((e) => e.kind === 'latch' && e.id === shard.id)) woke = k;
+  });
+  assert.ok(woke >= 0, 'the light wakes the shard on the way');
+  assert.notEqual(s.beam.shard, shard.id, 'the light moved on');
+  assert.equal(s.latched[shard.id], true, 'and the shard stays awake');
+  assert.ok(s.beam.touched.includes(gate.id), 'holding its gate open');
+  assert.equal(s.stage, 'awaken');
+  console.log('✓ shards wake in the light and stay awake');
+}
+
 // A whole round, bridges to celebration.
 {
   const s = createPuzzle('dawn', 0, false);
@@ -143,4 +189,23 @@ for (const layout of LAYOUTS) {
   completePuzzle(s);
   assert.equal(s.stage, 'complete');
   console.log('✓ a full round plays through');
+}
+
+// Rounds start gentle and get harder, without repeats.
+{
+  const played: string[] = [];
+  const tiers: number[] = [];
+  for (let round = 0; round < LAYOUTS.length; round++) {
+    const l = pickLayout(LAYOUTS, round, played);
+    assert.ok(!played.includes(l.id), `${l.id} repeated before the pool ran out`);
+    played.push(l.id);
+    tiers.push(l.difficulty);
+  }
+  assert.deepEqual(tiers.slice(0, 3), [1, 2, 3], 'gentle, then tricky, then hard');
+  const next = pickLayout(LAYOUTS, LAYOUTS.length, played);
+  assert.notEqual(next.id, played.at(-1), 'never the same layout twice in a row');
+  const only = [layoutById('chime')];
+  assert.equal(pickLayout(only, 4, ['chime']).id, 'chime', 'a pool of one still plays');
+  for (const d of [1, 2, 3]) assert.ok(LAYOUTS.filter((l) => l.difficulty === d).length >= 3, `enough layouts at difficulty ${d}`);
+  console.log('✓ rounds start gentle and grow harder');
 }

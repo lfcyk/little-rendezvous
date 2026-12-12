@@ -1,6 +1,6 @@
 /**
  * Network test for the mechanism layouts (levers, buttons, floor buttons,
- * rocks): two WebSocket clients play each of them through the real server,
+ * rocks, shards): two WebSocket clients play each of them through the real server,
  * walking around rocks and the crystal like players would.
  */
 import assert from 'node:assert/strict';
@@ -10,9 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import {
+  CRYSTAL,
   DOORWAYS,
+  ROCK_RADIUS,
   PLATES,
   STONES,
+  LAYOUTS,
   gridToWorld,
   itemWorld,
   layoutById,
@@ -25,7 +28,8 @@ import {
   type Vec2,
 } from '@lr/shared';
 
-const LAYOUT_IDS = ['hearth', 'chime', 'quarry'];
+/** every layout with something more than mirrors and owned gates */
+const LAYOUT_IDS = process.env.ONLY ? process.env.ONLY.split(',') : LAYOUTS.filter((l) => l.items.some((i) => i.kind !== 'mirror' && !(i.kind === 'gate' && !i.signal))).map((l) => l.id);
 const PORT = 19000 + Math.floor(Math.random() * 1000);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -48,7 +52,7 @@ class Player {
         this.puzzle = m.session.puzzle;
       }
       if (m.t === 'state') this.puzzle = m.puzzle;
-      if (m.t === 'correct') throw new Error(`${this.label} corrected at ${m.x.toFixed(2)},${m.z.toFixed(2)}`);
+      if (m.t === 'correct') throw new Error(`${this.label} corrected at ${m.x.toFixed(2)},${m.z.toFixed(2)} wanted ${JSON.stringify(this.pos)} rocks ${JSON.stringify(this.puzzle.rocks)} role ${this.role}`);
     });
     await new Promise((r) => this.ws.once('open', r));
     this.send({ t: 'hello' });
@@ -66,32 +70,38 @@ class Player {
     }
     throw new Error(`${this.label} timed out waiting for ${t}`);
   }
-  obstacles(): { c: Vec2; r: number }[] {
-    const rocks = Object.values(this.puzzle.rocks).map((r) => ({ c: gridToWorld(r.gx, r.gz), r: 1.15 }));
-    return [{ c: { x: 0, z: 0 }, r: 1.6 }, ...rocks];
-  }
-  /** straight legs, with a detour around anything in the way */
-  route(from: Vec2, to: Vec2, depth = 0): Vec2[] {
-    if (depth > 4) return [to];
-    for (const { c, r } of this.obstacles()) {
-      if (Math.hypot(to.x - c.x, to.z - c.z) < r * 0.6) continue; // walking up to it on purpose
-      const dx = to.x - from.x;
-      const dz = to.z - from.z;
-      const L2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((c.x - from.x) * dx + (c.z - from.z) * dz) / L2));
-      const px = from.x + dx * t;
-      const pz = from.z + dz * t;
-      const d = Math.hypot(px - c.x, pz - c.z);
-      if (t > 0 && t < 1 && d < r) {
-        let nx = px - c.x;
-        let nz = pz - c.z;
-        if (Math.hypot(nx, nz) < 0.05) [nx, nz] = [-dz, dx];
-        const l = Math.hypot(nx, nz);
-        const via = { x: c.x + (nx / l) * (r + 0.6), z: c.z + (nz / l) * (r + 0.6) };
-        return [...this.route(from, via, depth + 1), ...this.route(via, to, depth + 1)];
+  /** a grid search around the crystal and rocks, through gaps a person could walk */
+  route(from: Vec2, to: Vec2): Vec2[] {
+    const STEP = 0.3;
+    const rocks = Object.values(this.puzzle.rocks).map((r) => gridToWorld(r.gx, r.gz));
+    const key = (i: number, j: number) => `${i},${j}`;
+    const at = (i: number, j: number): Vec2 => ({ x: from.x + i * STEP, z: from.z + j * STEP });
+    const near = (p: Vec2) => Math.hypot(p.x - to.x, p.z - to.z) <= STEP;
+    const free = (p: Vec2) =>
+      Math.hypot(p.x, p.z) <= 6.7 &&
+      Math.hypot(p.x, p.z) >= CRYSTAL.r + 0.2 &&
+      rocks.every((r) => Math.hypot(p.x - r.x, p.z - r.z) >= ROCK_RADIUS + 0.12 || Math.hypot(to.x - r.x, to.z - r.z) < ROCK_RADIUS);
+    if (Math.hypot(to.x, to.z) > 6.7 || Math.hypot(from.x, from.z) > 6.7) return [to];
+    const prev = new Map<string, string | null>([[key(0, 0), null]]);
+    const queue: [number, number][] = [[0, 0]];
+    while (queue.length) {
+      const [i, j] = queue.shift()!;
+      if (near(at(i, j))) {
+        const path: Vec2[] = [to];
+        for (let k: string | null | undefined = prev.get(key(i, j)); k; k = prev.get(k)) {
+          const [a, b] = k.split(',').map(Number) as [number, number];
+          path.unshift(at(a, b));
+        }
+        return path;
+      }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        const n = key(i + di, j + dj);
+        if (prev.has(n) || Math.abs(i + di) > 50 || Math.abs(j + dj) > 50 || !free(at(i + di, j + dj))) continue;
+        prev.set(n, key(i, j));
+        queue.push([i + di, j + dj]);
       }
     }
-    return [to];
+    throw new Error(`${this.label} found no way from ${JSON.stringify(from)} to ${JSON.stringify(to)}`);
   }
   async walkTo(target: Vec2) {
     const legs: Vec2[] = [];
@@ -140,6 +150,7 @@ for (const id of LAYOUT_IDS) {
     if (a.type === 'toggle') {
       const p = by(a.role);
       await p.walkTo(itemWorld(layout.items.find((i) => i.id === a.id)!));
+      await sleep(350); // a piece just touched rests for a moment before it moves again
       p.send({ t: 'interact', id: a.id, seq: ++p.seq });
       await p.wait('fx', (m) => m.kind === 'toggle' && m.id === a.id);
     } else if (a.type === 'press') {
@@ -148,6 +159,11 @@ for (const id of LAYOUT_IDS) {
       await Promise.all(buttons.map((b) => by(b.owner!).walkTo(itemWorld(b))));
       for (const b of buttons) by(b.owner!).send({ t: 'interact', id: b.id, seq: ++by(b.owner!).seq });
       await p1.wait('fx', (m) => m.kind === 'latch' && m.id === a.group);
+    } else if (a.type === 'hold') {
+      // step onto the floor buttons and wait there until the light wakes a shard
+      await Promise.all(a.plates.map((pid, k) => by(k === 0 ? 'A' : 'B').walkTo(itemWorld(layout.items.find((i) => i.id === pid)!))));
+      const shard = await p1.wait('fx', (m) => m.kind === 'latch');
+      assert.equal(layout.items.find((i) => i.id === shard.id)?.kind, 'shard');
     } else {
       const p = by('A');
       const r = p.puzzle.rocks[a.id]!;
@@ -162,6 +178,8 @@ for (const id of LAYOUT_IDS) {
   await p1.wait('fx', (m) => m.kind === 'awaken', 8000);
   await Promise.all([by('A').walkTo(STONES.A), by('B').walkTo(STONES.B)]);
   await p1.wait('fx', (m) => m.kind === 'complete', 5000);
+  // the fx and the new state arrive one after the other; wait for p2's copy too
+  await p2.wait('state', (m) => m.puzzle.stage === 'complete', 2000);
   const kinds = plan.actions.map((a) => a.type).join(' ');
   assert.equal(p2.puzzle.stage, 'complete');
   console.log(`✓ ${id} solved over the network (${kinds}${plan.standOn.length ? ` + standing on ${plan.standOn.join(', ')}` : ''})`);

@@ -147,6 +147,56 @@ export function Button(props: PieceProps & { latched: boolean }) {
   );
 }
 
+/**
+ * A little crystal on a stone stand. It sleeps, dim and still, until the
+ * light ends on it; then it wakes with a glow and a slow turn, and stays
+ * awake, holding open whatever it is wired to.
+ */
+export function Shard(props: PieceProps & { lit: boolean }) {
+  const { item, puzzle, lit } = props;
+  const w = itemWorld(item);
+  const awake = !!puzzle.latched[item.id];
+  const gem = useRef<THREE.Mesh>(null);
+  const mat = useRef<THREE.MeshStandardMaterial>(null);
+  const halo = useRef<THREE.PointLight>(null);
+  const touch = useTouch(props);
+  useFrame(({ clock }, dt) => {
+    const t = clock.elapsedTime;
+    if (gem.current) {
+      gem.current.rotation.y += dt * (awake ? 0.9 : 0.12);
+      gem.current.position.y = 1.1 + (awake ? Math.sin(t * 1.6 + w.x) * 0.07 : 0);
+      gem.current.position.x = wobbleAt(item.id, performance.now());
+    }
+    if (mat.current) {
+      const target = lit ? 2.4 : awake ? 1.3 + Math.sin(t * 2.1) * 0.15 : 0.15 + Math.sin(t * 0.9 + w.z) * 0.06;
+      mat.current.emissiveIntensity = THREE.MathUtils.damp(mat.current.emissiveIntensity, target, 5, dt);
+    }
+    if (halo.current) halo.current.intensity = THREE.MathUtils.damp(halo.current.intensity, awake ? 1.6 : 0, 4, dt);
+  });
+  return (
+    <group position={[w.x, 0, w.z]} {...touch}>
+      <mesh position-y={0.3} castShadow receiveShadow>
+        <cylinderGeometry args={[0.3, 0.44, 0.6, 6]} />
+        <meshStandardMaterial color={NEUTRAL.soft} roughness={0.8} flatShading />
+      </mesh>
+      <mesh ref={gem} position-y={1.1} castShadow>
+        <octahedronGeometry args={[0.4, 0]} />
+        <meshStandardMaterial
+          ref={mat}
+          color={NEUTRAL.color}
+          emissive={NEUTRAL.glow}
+          emissiveIntensity={0.15}
+          metalness={0.1}
+          roughness={0.2}
+          flatShading
+          toneMapped={false}
+        />
+      </mesh>
+      <pointLight ref={halo} position-y={1.0} color={NEUTRAL.glow} intensity={0} distance={3.5} decay={2} />
+    </group>
+  );
+}
+
 /** A floor button: held down by anyone standing on it, or by a rock. */
 export function FloorPlate({ item, puzzle }: PieceProps) {
   const w = itemWorld(item);
@@ -215,8 +265,8 @@ export function Rock(props: PieceProps) {
 }
 
 /**
- * Faint golden wires on the ground from each lever, floor button and button
- * to the gate it drives. They brighten when their signal is on and pulse when
+ * Faint golden wires on the ground from each lever, floor button, button and
+ * shard to the gate it drives. They brighten when their signal is on and pulse when
  * someone touches either end: a quiet hint of what is connected to what.
  */
 export function Conduits({ layout, puzzle }: { layout: Layout; puzzle: PuzzleState }) {

@@ -1,16 +1,18 @@
 /**
  * A breadth-first solver over everything the strangers can do to a layout:
  * turn and flip what they own, press button groups, push rocks, and stand on
- * floor buttons. Used by the tests to prove every layout is solvable together
+ * floor buttons (for a moment, to wake a shard, or at the very end). Used by the tests to prove every layout is solvable together
  * and impossible alone.
  */
-import { createPuzzle, gridToWorld, layoutById, pushTarget, traceBeam, type Dir, type Layout, type MechState } from './puzzle.ts';
+import { createPuzzle, gridToWorld, layoutById, pushTarget, traceBeam, wakeShards, type Dir, type Layout, type MechState } from './puzzle.ts';
 import type { Role } from './world.ts';
 
 export type Action =
   | { type: 'toggle'; id: string; role: Role }
   | { type: 'press'; group: string }
-  | { type: 'push'; id: string; dir: Dir };
+  | { type: 'push'; id: string; dir: Dir }
+  /** stand on these floor buttons for a moment, until a shard wakes */
+  | { type: 'hold'; plates: string[] };
 
 export interface Plan {
   actions: Action[];
@@ -79,6 +81,18 @@ export function solve(layoutId: string, roles: Role[], start?: MechState): Plan 
         }
       }
     }
+    // people standing on floor buttons for a moment, just long enough to wake a shard
+    if (layout.items.some((i) => i.kind === 'shard')) {
+      const free = layout.items.filter((i) => i.kind === 'plate' && !s.floor[i.id]).map((i) => i.id);
+      for (const held of subsets(free, people)) {
+        if (!held.length) continue;
+        const n = structuredClone(s);
+        for (const id of held) n.floor[id] = true;
+        if (!wakeShards(layout, n).woke.length) continue;
+        for (const id of held) n.floor[id] = false;
+        next.push({ s: n, a: { type: 'hold', plates: held } });
+      }
+    }
     const groups = new Map<string, Role[]>();
     for (const b of layout.items) if (b.kind === 'button') groups.set(b.group ?? b.id, [...(groups.get(b.group ?? b.id) ?? []), b.owner!]);
     for (const [group, owners] of groups) {
@@ -89,6 +103,7 @@ export function solve(layoutId: string, roles: Role[], start?: MechState): Plan 
     }
 
     for (const { s: n, a } of next) {
+      wakeShards(layout, n);
       const k = keyOf(n);
       if (seen.has(k)) continue;
       seen.add(k);

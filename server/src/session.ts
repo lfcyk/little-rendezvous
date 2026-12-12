@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   HOLD_MS,
   LAYOUTS,
+  pickLayout,
   ROUND_SPAWNS,
   SPAWNS,
   WALK_SPEED,
@@ -64,7 +65,8 @@ export class Session {
   friends: boolean;
   ended = false;
   lastActivity = Date.now();
-  private layoutOffset: number;
+  /** layouts this pair has played, in order */
+  private played: string[] = [];
   private holdSince: number | null = null;
   private cooldowns = new Map<string, number>();
 
@@ -88,8 +90,9 @@ export class Session {
     });
     this.seats = { A: seat(a, 'A'), B: seat(b, 'B') };
     this.friends = alreadyFriends;
-    this.layoutOffset = Math.floor(Math.random() * PLAYABLE.length);
-    this.puzzle = createPuzzle(PLAYABLE[this.layoutOffset]!.id, 0, false);
+    const first = pickLayout(PLAYABLE, 0, this.played);
+    this.played.push(first.id);
+    this.puzzle = createPuzzle(first.id, 0, false);
   }
 
   roleOf(userId: string): Role | null {
@@ -240,7 +243,8 @@ export class Session {
 
   private nextRound() {
     const round = this.puzzle.round + 1;
-    const layout = PLAYABLE[(this.layoutOffset + round) % PLAYABLE.length]!;
+    const layout = pickLayout(PLAYABLE, round, this.played);
+    this.played.push(layout.id);
     this.puzzle = createPuzzle(layout.id, round, true);
     this.holdSince = null;
     this.cooldowns.clear();

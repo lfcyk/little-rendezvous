@@ -6,7 +6,7 @@ import { useStore } from '../state/store.ts';
 import { fxBus } from '../state/bus.ts';
 import { sound } from '../audio/sound.ts';
 import { wobbles } from './controls.ts';
-import { Button, Conduits, FloorPlate, Lever, OwnerRing, Rock, useTouch, type PieceProps } from './Mechanisms.tsx';
+import { Button, Conduits, FloorPlate, Lever, OwnerRing, Rock, Shard, useTouch, type PieceProps } from './Mechanisms.tsx';
 import { celebration } from './Environment.tsx';
 import { PAL, ROLE_GLOW, ROLE_SOFT, colorOf, glowOf, softOf } from './palette.ts';
 
@@ -445,6 +445,8 @@ export function Puzzle() {
             return <FloorPlate key={it.id} {...p} />;
           case 'rock':
             return <Rock key={it.id} {...p} />;
+          case 'shard':
+            return <Shard key={it.id} {...p} lit={puzzle.beam.shard === it.id} />;
         }
       })}
       <Beam points={puzzle.beam.points} hit={puzzle.beam.hit} />
