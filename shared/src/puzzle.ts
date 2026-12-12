@@ -18,6 +18,8 @@
  *                          it, or by a rock
  *                  rock    anyone can push it one cell, away from where they
  *                          stand; it blocks light and weighs down plates
+ *                  shard   a little crystal that drinks the light; once lit
+ *                          it stays awake and drives whatever it is wired to
  *  3. "awaken"   The crystal drinks the light. Two touch-stones rise beside it;
  *                both strangers stand on them together for a moment.
  *  4. "complete" The little world celebrates.
@@ -30,7 +32,7 @@ import { CELL, CRYSTAL, INTERACT_RANGE, PLATES, STONES, dist, type Role, type Ve
 
 export type Stage = 'bridge' | 'light' | 'awaken' | 'complete';
 export type Dir = readonly [number, number];
-export type ItemKind = 'mirror' | 'gate' | 'lever' | 'button' | 'plate' | 'rock';
+export type ItemKind = 'mirror' | 'gate' | 'lever' | 'button' | 'plate' | 'rock' | 'shard';
 
 export interface ItemDef {
   id: string;
@@ -42,7 +44,7 @@ export interface ItemDef {
   gz: number;
   /** mirror: 0 = "/", 1 = "\"; owned gate: 1 = open; lever: 1 = flipped */
   initial?: number;
-  /** gate: id of the lever, plate or button group that opens it */
+  /** gate: id of the lever, plate, shard or button group that opens it */
   signal?: string;
   /** gate: open when the signal is *off* */
   invert?: boolean;
@@ -52,6 +54,8 @@ export interface ItemDef {
 
 export interface Layout {
   id: string;
+  /** 1 gentle, 2 a little tricky, 3 hard: a first meeting starts gentle */
+  difficulty: 1 | 2 | 3;
   source: { gx: number; gz: number; dir: Dir };
   items: ItemDef[];
 }
@@ -66,6 +70,7 @@ export const LAYOUTS: Layout[] = [
   {
     // mirrors and gates, each touched by their owner
     id: 'dawn',
+    difficulty: 1,
     source: { gx: -2, gz: -3, dir: [0, 1] },
     items: [
       { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: -2, initial: 0 },
@@ -80,6 +85,7 @@ export const LAYOUTS: Layout[] = [
   {
     // a lever across the island, a floor button, and a rock in the way
     id: 'hearth',
+    difficulty: 2,
     source: { gx: -2, gz: -3, dir: [0, 1] },
     items: [
       { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: -2, initial: 0 },
@@ -96,6 +102,7 @@ export const LAYOUTS: Layout[] = [
   },
   {
     id: 'dusk',
+    difficulty: 1,
     source: { gx: 2, gz: -3, dir: [0, 1] },
     items: [
       { id: 'm1', kind: 'mirror', owner: 'B', gx: 2, gz: -2, initial: 1 },
@@ -110,6 +117,7 @@ export const LAYOUTS: Layout[] = [
   {
     // two buttons far apart that must be pressed together, a lever, a rock
     id: 'chime',
+    difficulty: 2,
     source: { gx: 2, gz: -3, dir: [0, 1] },
     items: [
       { id: 'm1', kind: 'mirror', owner: 'B', gx: 2, gz: -2, initial: 1 },
@@ -126,6 +134,7 @@ export const LAYOUTS: Layout[] = [
   },
   {
     id: 'bloom',
+    difficulty: 1,
     source: { gx: -3, gz: 2, dir: [1, 0] },
     items: [
       { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: 2, initial: 1 },
@@ -140,6 +149,7 @@ export const LAYOUTS: Layout[] = [
   {
     // three floor buttons and only two of you: rocks have to help
     id: 'quarry',
+    difficulty: 3,
     source: { gx: -3, gz: 2, dir: [1, 0] },
     items: [
       { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: 2, initial: 1 },
@@ -157,7 +167,136 @@ export const LAYOUTS: Layout[] = [
       { id: 'g4', kind: 'gate', gx: 1, gz: -2, signal: 'l1', invert: true },
     ],
   },
+  {
+    // gentle: mirrors and gates, with one mirror that leads nowhere
+    id: 'ember',
+    difficulty: 1,
+    source: { gx: -2, gz: -3, dir: [0, 1] },
+    items: [
+      { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: 1 },
+      { id: 'm2', kind: 'mirror', owner: 'B', gx: -1, gz: 1, initial: 1 },
+      { id: 'm3', kind: 'mirror', owner: 'A', gx: -1, gz: -1 },
+      { id: 'm4', kind: 'mirror', owner: 'A', gx: 2, gz: -1 },
+      { id: 'm5', kind: 'mirror', owner: 'B', gx: 2, gz: 1, initial: 1 },
+      { id: 'm6', kind: 'mirror', owner: 'B', gx: 0, gz: 1 },
+      { id: 'g1', kind: 'gate', owner: 'B', gx: -2, gz: -2 },
+      { id: 'g2', kind: 'gate', owner: 'B', gx: 1, gz: -1 },
+      { id: 'm7', kind: 'mirror', owner: 'B', gx: 0, gz: 2 },
+    ],
+  },
+  {
+    // a rock sits in the light's road, and a lever across the courtyard
+    id: 'drift',
+    difficulty: 2,
+    source: { gx: -2, gz: -3, dir: [0, 1] },
+    items: [
+      { id: 'g1', kind: 'gate', owner: 'B', gx: -2, gz: -2 },
+      { id: 'r1', kind: 'rock', gx: -2, gz: -1 },
+      { id: 'g2', kind: 'gate', gx: -2, gz: 0, signal: 'l1' },
+      { id: 'l1', kind: 'lever', owner: 'A', gx: 1, gz: -3 },
+      { id: 'm1', kind: 'mirror', owner: 'B', gx: -2, gz: 2 },
+      { id: 'm2', kind: 'mirror', owner: 'A', gx: -1, gz: 2, initial: 1 },
+      { id: 'm3', kind: 'mirror', owner: 'A', gx: -1, gz: -1, initial: 1 },
+      { id: 'm4', kind: 'mirror', owner: 'B', gx: 0, gz: -1 },
+    ],
+  },
+  {
+    // a long winding path, a lever and one mirror that leads nowhere
+    id: 'lattice',
+    difficulty: 2,
+    source: { gx: -2, gz: 3, dir: [0, -1] },
+    items: [
+      { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: 2, initial: 1 },
+      { id: 'm2', kind: 'mirror', owner: 'B', gx: 0, gz: 2, initial: 1 },
+      { id: 'm3', kind: 'mirror', owner: 'A', gx: 0, gz: 1 },
+      { id: 'm4', kind: 'mirror', owner: 'B', gx: -2, gz: 1 },
+      { id: 'm5', kind: 'mirror', owner: 'A', gx: -2, gz: -1, initial: 1 },
+      { id: 'm6', kind: 'mirror', owner: 'B', gx: 0, gz: -1 },
+      { id: 'g1', kind: 'gate', owner: 'B', gx: -1, gz: -1 },
+      { id: 'l2', kind: 'lever', owner: 'B', gx: 1, gz: -3 },
+      { id: 'g2', kind: 'gate', gx: -1, gz: 2, signal: 'l2' },
+      { id: 'm7', kind: 'mirror', owner: 'B', gx: 0, gz: -2 },
+    ],
+  },
+  {
+    // buttons pressed together, and more floor buttons than people
+    id: 'tide',
+    difficulty: 3,
+    source: { gx: -2, gz: 3, dir: [0, -1] },
+    items: [
+      { id: 'm1', kind: 'mirror', owner: 'A', gx: -2, gz: 2, initial: 1 },
+      { id: 'm2', kind: 'mirror', owner: 'B', gx: 0, gz: 2, initial: 1 },
+      { id: 'm3', kind: 'mirror', owner: 'A', gx: 0, gz: 1 },
+      { id: 'm4', kind: 'mirror', owner: 'B', gx: -2, gz: 1 },
+      { id: 'm5', kind: 'mirror', owner: 'A', gx: -2, gz: -1, initial: 1 },
+      { id: 'm6', kind: 'mirror', owner: 'B', gx: 0, gz: -1 },
+      { id: 'b1a', kind: 'button', owner: 'A', gx: -3, gz: -1, group: 'bell1' },
+      { id: 'b1b', kind: 'button', owner: 'B', gx: -1, gz: 3, group: 'bell1' },
+      { id: 'g1', kind: 'gate', gx: -1, gz: -1, signal: 'bell1' },
+      { id: 'p2', kind: 'plate', gx: 2, gz: -1 },
+      { id: 'g2', kind: 'gate', gx: -1, gz: 1, signal: 'p2' },
+      { id: 'r2', kind: 'rock', gx: 1, gz: -2 },
+      { id: 'p3', kind: 'plate', gx: 1, gz: -1 },
+      { id: 'g3', kind: 'gate', gx: -1, gz: 2, signal: 'p3' },
+      { id: 'r3', kind: 'rock', gx: 1, gz: 1 },
+      { id: 'p4', kind: 'plate', gx: 2, gz: 2 },
+      { id: 'g4', kind: 'gate', gx: -2, gz: 0, signal: 'p4' },
+    ],
+  },
+  {
+    // first wake the shard with a detour, then turn the light home
+    id: 'glimmer',
+    difficulty: 2,
+    source: { gx: -1, gz: 3, dir: [0, -1] },
+    items: [
+      { id: 'm1', kind: 'mirror', owner: 'A', gx: -1, gz: 2, initial: 1 },
+      { id: 'm2', kind: 'mirror', owner: 'B', gx: 0, gz: 2, initial: 1 },
+      { id: 'm3', kind: 'mirror', owner: 'A', gx: 0, gz: 1 },
+      { id: 'm4', kind: 'mirror', owner: 'B', gx: 2, gz: 1, initial: 1 },
+      { id: 'm5', kind: 'mirror', owner: 'A', gx: 2, gz: -1 },
+      { id: 'm6', kind: 'mirror', owner: 'B', gx: 0, gz: -1, initial: 1 },
+      { id: 's1', kind: 'shard', gx: -2, gz: 1 },
+      { id: 'g1', kind: 'gate', gx: 1, gz: -1, signal: 's1' },
+      { id: 'g2', kind: 'gate', owner: 'A', gx: 1, gz: 1 },
+    ],
+  },
+  {
+    // someone stands on a floor button so the light can wake the shard
+    id: 'lumen',
+    difficulty: 3,
+    source: { gx: 3, gz: -1, dir: [-1, 0] },
+    items: [
+      { id: 'm1', kind: 'mirror', owner: 'A', gx: 1, gz: -1, initial: 1 },
+      { id: 'm2', kind: 'mirror', owner: 'B', gx: 1, gz: -2 },
+      { id: 'm3', kind: 'mirror', owner: 'B', gx: -1, gz: -2, initial: 1 },
+      { id: 'm4', kind: 'mirror', owner: 'A', gx: -1, gz: 1 },
+      { id: 'm5', kind: 'mirror', owner: 'B', gx: 0, gz: 1, initial: 1 },
+      { id: 's1', kind: 'shard', gx: 1, gz: 2 },
+      { id: 'g1', kind: 'gate', gx: 0, gz: -2, signal: 's1' },
+      { id: 'l2', kind: 'lever', owner: 'B', gx: 2, gz: -2 },
+      { id: 'g2', kind: 'gate', gx: -1, gz: -1, signal: 'l2' },
+      { id: 'p3', kind: 'plate', gx: 0, gz: -1 },
+      { id: 'g3', kind: 'gate', gx: 2, gz: -1, signal: 'p3' },
+      { id: 'r3', kind: 'rock', gx: -2, gz: -1 },
+    ],
+  },
 ];
+
+/**
+ * Choose the layout for a round: a first meeting starts gentle, and each
+ * "one more adventure" gets a little harder, without repeating a layout
+ * until every one in the pool has been played.
+ */
+export function pickLayout(pool: readonly Layout[], round: number, played: readonly string[], rand: () => number = Math.random): Layout {
+  const want = Math.min(3, round + 1);
+  let fresh = pool.filter((l) => !played.includes(l.id));
+  if (!fresh.length) fresh = pool.filter((l) => l.id !== played.at(-1));
+  if (!fresh.length) fresh = [...pool];
+  const gap = (l: Layout) => Math.abs(l.difficulty - want);
+  const best = Math.min(...fresh.map(gap));
+  const choices = fresh.filter((l) => gap(l) === best);
+  return choices[Math.floor(rand() * choices.length)] ?? choices[0]!;
+}
 
 export const layoutById = (id: string): Layout => LAYOUTS.find((l) => l.id === id) ?? LAYOUTS[0]!;
 
@@ -178,12 +317,30 @@ export interface Beam {
   hit: boolean;
   /** ids of the pieces the light has touched, in order */
   touched: string[];
+  /** the shard the light ends on, if any */
+  shard?: string;
+}
+
+/**
+ * Light the shards: whenever the light ends on a sleeping shard it wakes and
+ * stays awake, which may open a gate and send the light somewhere new.
+ * Mutates `s` and returns the beam and the shards that woke, in order.
+ */
+export function wakeShards(layout: Layout, s: MechState): { beam: Beam; woke: string[] } {
+  const woke: string[] = [];
+  let beam = traceBeam(layout, s);
+  while (beam.shard && !s.latched[beam.shard]) {
+    s.latched[beam.shard] = true;
+    woke.push(beam.shard);
+    beam = traceBeam(layout, s);
+  }
+  return { beam, woke };
 }
 
 /** The parts of the state that decide where light goes. */
 export type MechState = Pick<PuzzleState, 'items' | 'rocks' | 'floor' | 'latched'>;
 
-/** Is the lever / plate / button group with this id switched on? */
+/** Is the lever / plate / shard / button group with this id switched on? */
 export function signalOn(layout: Layout, s: MechState, signal: string): boolean {
   const src = layout.items.find((i) => i.id === signal);
   if (src?.kind === 'lever') return s.items[signal] === 1;
@@ -237,6 +394,11 @@ export function traceBeam(layout: Layout, s: MechState): Beam {
       }
       stopBefore(w, 0.18);
       return { points, hit: false, touched };
+    }
+    if (it.kind === 'shard') {
+      touched.push(it.id);
+      stopBefore(w, 0.3);
+      return { points, hit: false, touched, shard: it.id };
     }
     if (it.kind === 'mirror') {
       touched.push(it.id);
@@ -302,7 +464,7 @@ export function createPuzzle(layoutId: string, round: number, bridgesOpen: boole
     holding: false,
   };
   for (const it of layout.items) if (it.kind === 'plate') s.floor[it.id] = rockOn(s, it);
-  s.beam = traceBeam(layout, s);
+  s.beam = wakeShards(layout, s).beam;
   return s;
 }
 
@@ -341,7 +503,9 @@ function updateFloor(s: PuzzleState, layout: Layout, positions: Record<Role, Vec
 /** Re-trace the light; wake the crystal if it arrives. */
 function relight(s: PuzzleState, layout: Layout, events: PuzzleEvent[]) {
   const before = s.beam.touched.length;
-  s.beam = traceBeam(layout, s);
+  const { beam, woke } = wakeShards(layout, s);
+  for (const id of woke) events.push({ kind: 'latch', id });
+  s.beam = beam;
   if (s.beam.touched.length > before) events.push({ kind: 'beam-grow', length: s.beam.touched.length });
   if (s.beam.hit && s.stage === 'light') {
     s.stage = 'awaken';
@@ -447,6 +611,7 @@ export function interact(s: PuzzleState, role: Role, id: string, positions: Reco
   }
 
   if (item.kind === 'plate') return { ok: false, reason: 'step-on-it' };
+  if (item.kind === 'shard') return { ok: false, reason: 'needs-light' };
   if (item.kind === 'gate' && item.signal) return { ok: false, reason: 'driven-elsewhere' };
   if (item.owner !== role) return { ok: false, reason: 'not-yours' };
   if (dist(pos, where) > INTERACT_RANGE + 0.3) return { ok: false, reason: 'too-far' };
